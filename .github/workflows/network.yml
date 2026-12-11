@@ -1,0 +1,87 @@
+name: Network and Performance Tests
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  network-tests:
+    runs-on: ubuntu-latest
+
+    env:
+      ADMIN_PASSWORD: TestAdmin123!
+      STUDENT_PASSWORD: TestStudent123!
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare test environment
+        run: |
+          mkdir -p reports
+          echo "ADMIN_MFA_SECRET=$(openssl rand -hex 20 | xxd -r -p | base32)" >> "$GITHUB_ENV"
+
+      - name: Build Docker containers
+        run: docker compose build
+
+      - name: Start Docker network
+        run: docker compose up -d --wait
+
+      - name: Check network topology
+        run: |
+          docker compose ps
+          docker network inspect secure-network-app_secure_network > reports/network.json
+
+      - name: Test HTTP connection
+        run: |
+          docker compose exec -T client python client.py
+
+      - name: Test HTTPS and JWT
+        run: |
+          docker compose exec -T \
+            -e CLIENT_USERNAME=student \
+            -e CLIENT_PASSWORD="$STUDENT_PASSWORD" \
+            client python secure_client.py < /dev/null
+
+      - name: Verify certificate rejection
+        run: |
+          docker compose exec -T client python -c "
+          import requests
+          try:
+              requests.get('https://172.28.0.10:5443/', timeout=10)
+          except requests.exceptions.SSLError:
+              print('Untrusted certificate correctly rejected')
+          else:
+              raise RuntimeError('Certificate validation failed')
+          "
+
+      - name: Compare HTTP and HTTPS performance
+        run: |
+          docker compose exec -T client python benchmark.py
+          docker compose cp client:/app/benchmark_results.json reports/benchmark_results.json
+
+      - name: Filter security logs
+        run: |
+          docker compose exec -T secure-server \
+            python log_viewer.py --user student
+
+      - name: Collect server logs
+        if: always()
+        run: |
+          docker compose logs --no-color > reports/docker.log
+          docker compose cp secure-server:/app/security.log reports/security.log || true
+
+      - name: Upload network reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: network-reports
+          path: reports/
+
+      - name: Stop containers
+        if: always()
+        run: docker compose down -v
