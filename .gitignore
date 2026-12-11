@@ -1,0 +1,11 @@
+__pycache__/
+.pytest_cache/
+*.pyc
+*.log
+.env
+.venv/
+certs/
+*.pem
+reports/
+benchmark_results.json
+.DS_Store
