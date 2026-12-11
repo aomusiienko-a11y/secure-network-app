@@ -1,0 +1,8 @@
+Flask
+bcrypt
+PyJWT
+pyotp
+Flask-Limiter
+requests
+pytest
+bandit
