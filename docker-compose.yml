@@ -36,7 +36,7 @@ services:
         - CMD
         - python
         - -c
-        - "import requests; requests.get('https://127.0.0.1:5443/', verify='certs/cert.pem', timeout=3).raise_for_status()"
+        - "import requests; requests.get('https://172.28.0.10:5443/', verify='certs/cert.pem', timeout=3).raise_for_status()"
       interval: 5s
       timeout: 4s
       retries: 20
