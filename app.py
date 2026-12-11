@@ -144,7 +144,7 @@ def admin(user):
 # Запуск захищеного сервера
 if __name__ == "__main__":
     app.run(
-        host="0.0.0.0",
+        host=os.getenv("SERVER_HOST", "127.0.0.1"),
         port=5443,
         ssl_context=create_ssl_context(),
         debug=False
