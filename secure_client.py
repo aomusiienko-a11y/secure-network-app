@@ -61,7 +61,7 @@ if __name__ == "__main__":
     if secret:
         otp = pyotp.TOTP(secret).now()
     else:
-        otp = input("Код MFA (Enter, якщо немає): ")
+         otp = os.getenv("CLIENT_OTP", "")
 
     try:
         token = login(username, password, otp)
