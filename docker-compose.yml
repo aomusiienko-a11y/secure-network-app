@@ -1,28 +1,65 @@
 services:
   server:
     build: .
-    container_name: secure-server
+    command:
+      - flask
+      - --app
+      - server
+      - run
+      - --host=0.0.0.0
+      - --port=5000
+    networks:
+      secure_network:
+        ipv4_address: 172.28.0.11
+
+  secure-server:
+    build: .
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Required}
+      STUDENT_PASSWORD: ${STUDENT_PASSWORD:?Required}
+      ADMIN_MFA_SECRET: ${ADMIN_MFA_SECRET:?Required}
+    command:
+      - sh
+      - -c
+      - >
+        bash generate_cert.sh &&
+        cp certs/cert.pem /public-certs/cert.pem &&
+        python app.py
+    volumes:
+      - public_certs:/public-certs
     networks:
       secure_network:
         ipv4_address: 172.28.0.10
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/', timeout=3)"]
+      test:
+        - CMD
+        - python
+        - -c
+        - "import requests; requests.get('https://127.0.0.1:5443/', verify='certs/cert.pem', timeout=3).raise_for_status()"
       interval: 5s
       timeout: 4s
-      retries: 10
+      retries: 20
 
   client:
     build: .
-    container_name: secure-client
-    command: python client.py
+    command: sleep infinity
     environment:
-      SERVER_URL: http://172.28.0.10:5000
+      SERVER_URL: http://172.28.0.11:5000
+      SECURE_SERVER_URL: https://172.28.0.10:5443
+      CERT_PATH: /public-certs/cert.pem
+    volumes:
+      - public_certs:/public-certs:ro
     depends_on:
-      server:
+      secure-server:
         condition: service_healthy
+      server:
+        condition: service_started
     networks:
       secure_network:
         ipv4_address: 172.28.0.20
+
+volumes:
+  public_certs:
 
 networks:
   secure_network:
